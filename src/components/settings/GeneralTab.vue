@@ -9,6 +9,8 @@ import type { DefaultEntryMode } from '../../utils/entryMode'
 import { DEFAULT_ENTRY_MODE_OPTIONS } from '../../utils/entryMode'
 import type { WhiteboardBackground } from '../../utils/whiteboardBackground'
 import { WHITEBOARD_BACKGROUND_OPTIONS } from '../../utils/whiteboardBackground'
+import { parseHexInput } from '../../utils/hexColor'
+import WhiteboardColorPicker from './WhiteboardColorPicker.vue'
 import type { EraserMode } from '../../utils/eraserMode'
 import { ERASER_MODE_OPTIONS } from '../../utils/eraserMode'
 import { LASER_MODE_OPTIONS, type LaserMode } from '../../utils/laserMode'
@@ -80,6 +82,7 @@ const props = defineProps<{
   dragMode: DragMode
   defaultEntryMode: DefaultEntryMode
   whiteboardBackground: WhiteboardBackground
+  whiteboardCustomColor: string
   eraserMode: EraserMode
   laserMode: LaserMode
   autoRevertToPen: boolean
@@ -97,6 +100,7 @@ const emit = defineEmits<{
   'update:dragMode': [value: DragMode]
   'update:defaultEntryMode': [value: DefaultEntryMode]
   'update:whiteboardBackground': [value: WhiteboardBackground]
+  'update:whiteboardCustomColor': [value: string]
   'update:eraserMode': [value: EraserMode]
   'update:laserMode': [value: LaserMode]
   'update:autoRevertToPen': [value: boolean]
@@ -340,6 +344,33 @@ async function setWhiteboardBackground(background: WhiteboardBackground) {
     await invoke('save_general', { general: cfg.general })
   } catch (error) {
     console.error('Failed to save whiteboard background:', error)
+  }
+}
+
+const WHITEBOARD_BACKGROUND_LABEL_KEYS: Record<WhiteboardBackground, string> = {
+  white: 'settings.whiteboardBackgroundWhite',
+  black: 'settings.whiteboardBackgroundBlack',
+  custom: 'settings.whiteboardBackgroundCustom',
+}
+
+/** Live while a slider moves or a hex is typed; nothing is saved yet. */
+function previewWhiteboardCustomColor(color: string) {
+  const next = parseHexInput(color)
+  if (next && next !== props.whiteboardCustomColor) emit('update:whiteboardCustomColor', next)
+}
+
+/** Settled value: saved to config, which the overlay reads. */
+async function setWhiteboardCustomColor(color: string) {
+  const next = parseHexInput(color)
+  if (!next) return
+  emit('update:whiteboardCustomColor', next)
+  try {
+    const cfg = await invoke<AppConfig>('get_config')
+    if (!cfg.general) return
+    cfg.general.whiteboardCustomColor = next
+    await invoke('save_general', { general: cfg.general })
+  } catch (error) {
+    console.error('Failed to save whiteboard custom color:', error)
   }
 }
 
@@ -715,9 +746,21 @@ async function commitAngleSnapStep(step: number) {
               :aria-pressed="whiteboardBackground === background"
               @click="setWhiteboardBackground(background)"
             >
-              {{ t(`settings.whiteboardBackground${background === 'white' ? 'White' : 'Black'}`) }}
+              {{ t(WHITEBOARD_BACKGROUND_LABEL_KEYS[background]) }}
             </button>
           </div>
+        </div>
+
+        <div
+          v-if="whiteboardBackground === 'custom'"
+          class="settings-card-row settings-card-row--divided flex-col !items-stretch !gap-2"
+        >
+          <span class="settings-text-label">{{ t('settings.whiteboardCustomColor') }}</span>
+          <WhiteboardColorPicker
+            :model-value="whiteboardCustomColor"
+            @update:model-value="previewWhiteboardCustomColor"
+            @commit="setWhiteboardCustomColor"
+          />
         </div>
 
         <div class="settings-card-row settings-card-row--divided">

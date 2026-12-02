@@ -147,7 +147,7 @@ winget install --id 9N6623X973JV --source msstore
 
 | 操作 | 功能 |
 | :--- | :--- |
-| <kbd>Q</kbd> / <kbd>E</kbd> | 上一个 / 下一个颜色 |
+| <kbd>A</kbd> / <kbd>E</kbd> | 上一个 / 下一个颜色 |
 | <kbd>D</kbd> / <kbd>Shift</kbd>+<kbd>D</kbd> | 循环实线 → 虚线 → 点线（Shift 反向）；适用于画笔、直线、箭头、矩形、椭圆 |
 | 鼠标右键 | 按住擦除，松开恢复原工具 |
 

@@ -19,6 +19,19 @@ const NS_FLOATING_WINDOW_LEVEL: isize = 3;
 /// (legacy window-list APIs; pairs with sync `orderOut` for in-app copy).
 const NS_WINDOW_SHARING_NONE: isize = 0;
 
+/// `NSWindowCollectionBehavior` bits that let a window show on every Space,
+/// including another app's fullscreen Space.
+///
+/// Without `FullScreenAuxiliary` AppKit keeps the overlay on the desktop Space:
+/// pressing the shortcut over a fullscreen app either did nothing visible or
+/// dragged the user back to the desktop. `CanJoinAllSpaces` makes the window
+/// follow the active Space instead of switching to it.
+const NS_WINDOW_COLLECTION_BEHAVIOR_CAN_JOIN_ALL_SPACES: usize = 1 << 0;
+const NS_WINDOW_COLLECTION_BEHAVIOR_MOVE_TO_ACTIVE_SPACE: usize = 1 << 1;
+const NS_WINDOW_COLLECTION_BEHAVIOR_STATIONARY: usize = 1 << 4;
+const NS_WINDOW_COLLECTION_BEHAVIOR_IGNORES_CYCLE: usize = 1 << 6;
+const NS_WINDOW_COLLECTION_BEHAVIOR_FULL_SCREEN_AUXILIARY: usize = 1 << 8;
+
 type Sel = *const c_void;
 
 extern "C" {
@@ -62,6 +75,76 @@ unsafe fn msg_send_bool_arg(receiver: *mut c_void, sel: Sel, value: bool) {
     let f: unsafe extern "C" fn(*mut c_void, Sel, i8) =
         std::mem::transmute(objc_msgSend as *const c_void);
     f(receiver, sel, if value { 1 } else { 0 });
+}
+
+unsafe fn msg_send_usize(receiver: *mut c_void, sel: Sel) -> usize {
+    let f: unsafe extern "C" fn(*mut c_void, Sel) -> usize =
+        std::mem::transmute(objc_msgSend as *const c_void);
+    f(receiver, sel)
+}
+
+unsafe fn msg_send_uset(receiver: *mut c_void, sel: Sel, value: usize) {
+    let f: unsafe extern "C" fn(*mut c_void, Sel, usize) =
+        std::mem::transmute(objc_msgSend as *const c_void);
+    f(receiver, sel, value);
+}
+
+fn join_all_spaces_now(ns_window: *mut c_void) {
+    if ns_window.is_null() {
+        return;
+    }
+    unsafe {
+        let get_sel = sel_registerName(c"collectionBehavior".as_ptr());
+        let current = msg_send_usize(ns_window, get_sel);
+        // CanJoinAllSpaces and MoveToActiveSpace are mutually exclusive (AppKit throws).
+        let wanted = (current & !NS_WINDOW_COLLECTION_BEHAVIOR_MOVE_TO_ACTIVE_SPACE)
+            | NS_WINDOW_COLLECTION_BEHAVIOR_CAN_JOIN_ALL_SPACES
+            | NS_WINDOW_COLLECTION_BEHAVIOR_FULL_SCREEN_AUXILIARY
+            | NS_WINDOW_COLLECTION_BEHAVIOR_STATIONARY
+            | NS_WINDOW_COLLECTION_BEHAVIOR_IGNORES_CYCLE;
+        if wanted != current {
+            let set_sel = sel_registerName(c"setCollectionBehavior:".as_ptr());
+            msg_send_uset(ns_window, set_sel, wanted);
+        }
+    }
+}
+
+/// Let the overlay / toolbar appear above another app's fullscreen Space.
+///
+/// Idempotent; called at window creation and again on every drawing activation
+/// in case tao rewrote the behavior in between.
+pub fn allow_window_over_fullscreen_spaces(window: &WebviewWindow) {
+    let window = window.clone();
+    run_on_appkit_main(move || {
+        if let Ok(ns) = window.ns_window() {
+            join_all_spaces_now(ns);
+        }
+    });
+}
+
+/// The window is shown but AppKit keeps it on another Space than the active one.
+///
+/// Once an NSWindow is bound to one Space (seen after long sessions, and for any window
+/// ordered in while the app was Regular), no collectionBehavior change or re-order unbinds
+/// it: the user toggles drawing and nothing appears. Only a new NSWindow fixes it, so the
+/// caller recreates the overlay. Must run on the main thread.
+pub fn is_window_stranded_off_active_space(window: &WebviewWindow) -> bool {
+    let Ok(ns) = window.ns_window() else {
+        return false;
+    };
+    if ns.is_null() {
+        return false;
+    }
+    unsafe {
+        msg_send_bool(ns, sel_registerName(c"isVisible".as_ptr()))
+            && !msg_send_bool(ns, sel_registerName(c"isOnActiveSpace".as_ptr()))
+    }
+}
+
+unsafe fn msg_send_bool(receiver: *mut c_void, sel: Sel) -> bool {
+    let f: unsafe extern "C" fn(*mut c_void, Sel) -> i8 =
+        std::mem::transmute(objc_msgSend as *const c_void);
+    f(receiver, sel) != 0
 }
 
 fn is_main_thread() -> bool {
@@ -360,10 +443,12 @@ pub fn configure_overlay_window(app: &AppHandle) {
     // Use Tauri's API only. Wry already disables WKWebView's white background for
     // transparent windows; calling Objective-C selectors on WryWebView will crash.
     window.set_background_color(Some(Color(0, 0, 0, 0))).ok();
+    allow_window_over_fullscreen_spaces(&window);
 }
 
 pub fn configure_toolbar_window(window: &WebviewWindow) {
     window.set_background_color(Some(Color(0, 0, 0, 0))).ok();
+    allow_window_over_fullscreen_spaces(window);
     // Same intent as Windows WDA_EXCLUDEFROMCAPTURE: omit panel from screenshots.
     exclude_toolbar_ns_window_from_capture(window);
     // Hover styles / tooltips without requiring an activating click first.

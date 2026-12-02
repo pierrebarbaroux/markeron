@@ -212,7 +212,7 @@ export function createKeyDownHandler(ctx: KeyboardContext, actions: KeyboardActi
         e.preventDefault()
         logActionEvent('quick colors closed', { reason: 'keyboard' })
         ctx.showQuickColors.value = false
-      } else if (e.key === 'q' || e.key === 'Q') {
+      } else if ((e.key === 'a' || e.key === 'A') && !modDown(e)) {
         e.preventDefault()
         logActionEvent('color cycled', { reason: 'keyboard', direction: -1, context: 'quick-colors' })
         actions.cycleColor(-1)
@@ -250,8 +250,8 @@ export function createKeyDownHandler(ctx: KeyboardContext, actions: KeyboardActi
       return
     }
 
-    // Color cycling
-    if (e.key === 'q' || e.key === 'Q') {
+    // Color cycling (A = previous, E = next)
+    if ((e.key === 'a' || e.key === 'A') && !modDown(e)) {
       e.preventDefault()
       logActionEvent('color cycled', { reason: 'keyboard', direction: -1 })
       actions.cycleColor(-1)

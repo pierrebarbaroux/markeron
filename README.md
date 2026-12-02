@@ -21,7 +21,19 @@
   <img src="docs/assets/hero.png" width="720" alt="MarkerOn" />
 </p>
 
-**Contents:** [Download](#download) · [Quick Start](#quick-start) · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Feedback](#feedback--issues) · [Development](#development)
+> **Personal fork** of [ifer47/markeron](https://github.com/ifer47/markeron). It makes the overlay work across macOS Spaces (fullscreen apps), moves the previous-color shortcut to <kbd>A</kbd> for AZERTY keyboards, and makes the board color customizable — see [Fork changes](#fork-changes). The download links below point to upstream releases, which do not include these changes: build from source.
+
+**Contents:** [Fork changes](#fork-changes) · [Download](#download) · [Quick Start](#quick-start) · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Feedback](#feedback--issues) · [Development](#development)
+
+## Fork changes
+
+Everything else behaves like upstream; these are the only differences.
+
+- **macOS Spaces: works over fullscreen apps** — the overlay and every in-app shortcut now appear on top of native fullscreen apps (Keynote, a fullscreen browser, a fullscreen video call), which live in their own Space. Upstream created the overlay window while the app was still a regular app, so macOS tied it to the desktop Space it was born on. The fork creates it once the app has switched to a menu-bar (accessory) app, and marks it `CanJoinAllSpaces` + `FullScreenAuxiliary` + `Stationary` + `IgnoresCycle`. As a safety net, if the toggle shortcut turns drawing on but the overlay is still stuck on another Space (nothing shows while the menu-bar icon stays), the app detects it ~250 ms later, recreates the overlay on the current Space and resumes drawing, with a single `Overlay is stuck on another Space; recreating it` warning in the log
+- **<kbd>A</kbd> for the previous color** — replaces <kbd>Q</kbd>. On an AZERTY keyboard <kbd>A</kbd> sits two keys left of <kbd>E</kbd>, the way <kbd>Q</kbd> does on QWERTY. <kbd>E</kbd> still goes to the next color, in quick-color mode too; <kbd>Command</kbd>/<kbd>Ctrl</kbd> + <kbd>A</kbd> does not change color
+- **Customizable board color** — upstream only offered white or black. **Settings → General → Board color** offers **White**, **Black** and **Custom**. Custom opens a picker with hue, saturation and lightness sliders (lightness in 0.1 % steps, to land just off black), a hex field you can type or paste into (`#121212`, `121212` or `#123`), and near-black presets. The default is `#121212`, a hair lighter than black. The color is saved as `whiteboardCustomColor` in the config, used by whiteboard mode and by whiteboard copy, and an invalid value falls back to the default
+
+Building on macOS: `npm run tauri build -- --bundles app -c '{"bundle":{"createUpdaterArtifacts":false}}'` produces `src-tauri/target/release/bundle/macos/MarkerOn.app` (see [CONTRIBUTING.md](./CONTRIBUTING.md) for prerequisites; the override skips the signed updater artifacts, which need upstream's private key). Optionally, put `[build]` / `target-dir = "target.noindex"` in `src-tauri/.cargo/config.toml` (gitignored): Spotlight skips `.noindex` folders, so build outputs stop showing up next to the installed app.
 
 ## Download
 
@@ -65,7 +77,7 @@ winget install --id 9N6623X973JV --source msstore
 - **Click-through mode** — interact with apps below while staying in the session; toggle via toolbar buttons, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd> (global), or <kbd>X</kbd> while drawing; disabled in whiteboard mode
 - **Full keyboard control** — every action has a shortcut, no menus needed
 - **Preserve drawings** — enable **Keep ink after exit** under Whiteboard & content so the toggle-annotation shortcut leaves ink on screen (click-through); one Esc also leaves the ink, a second Esc tucks the layer away with the ink kept for next time
-- **Whiteboard mode** — set default entry to whiteboard, or press <kbd>W</kbd> to toggle; choose **white or black** board color under **Whiteboard & content**
+- **Whiteboard mode** — set default entry to whiteboard, or press <kbd>W</kbd> to toggle; choose a **white, black or custom** board color under **Whiteboard & content**
 - **Whiteboard copy** — copy the whiteboard as an image with <kbd>Ctrl</kbd>/<kbd>Command</kbd> + <kbd>C</kbd>
 
 <table>
@@ -161,7 +173,7 @@ On **macOS**, use <kbd>Command</kbd> (⌘) in place of <kbd>Ctrl</kbd>, and <kbd
 
 | Action | Effect |
 | :--- | :--- |
-| <kbd>Q</kbd> / <kbd>E</kbd> | Previous / Next color |
+| <kbd>A</kbd> / <kbd>E</kbd> | Previous / Next color |
 | <kbd>D</kbd> / <kbd>Shift</kbd>+<kbd>D</kbd> | Cycle solid → dashed → dotted (Shift reverses); pen, line, arrow, rectangle, ellipse |
 | Right-click | Hold to erase; release restores the previous tool |
 
@@ -178,7 +190,7 @@ On **macOS**, use <kbd>Command</kbd> (⌘) in place of <kbd>Ctrl</kbd>, and <kbd
 
 In **Settings → General** (toolbar display, click-through, and stroke width — see [Features](#features)):
 
-- **Whiteboard & content** — default entry (screen / whiteboard), board color (white / black), keep ink after exit, keep on <kbd>W</kbd> toggle
+- **Whiteboard & content** — default entry (screen / whiteboard), board color (white / black / custom, with sliders and a hex field), keep ink after exit, keep on <kbd>W</kbd> toggle
 - **Element dragging** — off, hover to drag, or hold <kbd>Ctrl</kbd>/<kbd>Command</kbd> to drag (disabled while eraser is selected)
 - **Eraser mode** — stroke (local erase) or object (delete whole elements); with eraser selected, press <kbd>7</kbd> again (or click the toolbar eraser again) to switch
 - **Angle snap step** — snap interval for straight lines drawn with <kbd>Alt</kbd>

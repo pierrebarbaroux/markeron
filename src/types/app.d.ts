@@ -26,6 +26,8 @@ export interface AppConfig {
     toolbarVisibility?: ToolbarVisibility
     defaultEntryMode?: DefaultEntryMode
     whiteboardBackground?: WhiteboardBackground
+    /** `#RRGGBB`, used when whiteboardBackground is 'custom'. */
+    whiteboardCustomColor?: string
     eraserMode?: EraserMode
     laserMode?: LaserMode
     penCursorStyle?: PenCursorStyle
@@ -55,7 +57,7 @@ export interface AppConfig {
 
 export type ToolbarVisibility = 'space' | 'always'
 export type DefaultEntryMode = 'screen' | 'whiteboard'
-export type WhiteboardBackground = 'white' | 'black'
+export type WhiteboardBackground = 'white' | 'black' | 'custom'
 export type EraserMode = 'stroke' | 'object'
 export type LaserMode = 'trail' | 'writing'
 export type PenCursorStyle = 'pen' | 'dot'

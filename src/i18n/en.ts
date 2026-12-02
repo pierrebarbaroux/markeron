@@ -86,7 +86,7 @@ export default {
     textOutlineDisable: 'Turn off text outline',
     textOutlineAuto: 'Auto',
     textOutlineCustom: 'Custom',
-    colorSwitch: 'Q ← switch → E',
+    colorSwitch: 'A ← switch → E',
   },
   overlay: {
     copiedToClipboard: 'Copied to clipboard',
@@ -182,6 +182,12 @@ export default {
     whiteboardBackground: 'Board color',
     whiteboardBackgroundWhite: 'White',
     whiteboardBackgroundBlack: 'Black',
+    whiteboardBackgroundCustom: 'Custom',
+    whiteboardCustomColor: 'Custom board color',
+    whiteboardColorHue: 'Hue',
+    whiteboardColorSaturation: 'Saturation',
+    whiteboardColorLightness: 'Lightness',
+    whiteboardColorHex: 'Hex',
     whiteboardBackgroundDesc:
       'Background color used while whiteboard mode is on. Does not affect screen overlay annotations.',
     eraserMode: 'Eraser mode',

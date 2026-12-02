@@ -6,7 +6,12 @@ import type { AppConfig, SaveResult } from '../types/app'
 import { resolveDragMode, type DragMode } from '../utils/dragMode'
 import { applyTheme, watchSystemTheme, type ThemePreference } from '../composables/useAppTheme'
 import { resolveDefaultEntryMode, type DefaultEntryMode } from '../utils/entryMode'
-import { resolveWhiteboardBackground, type WhiteboardBackground } from '../utils/whiteboardBackground'
+import {
+  resolveWhiteboardBackground,
+  resolveWhiteboardCustomColor,
+  DEFAULT_WHITEBOARD_CUSTOM_COLOR,
+  type WhiteboardBackground,
+} from '../utils/whiteboardBackground'
 import { resolveEraserMode, type EraserMode } from '../utils/eraserMode'
 import { resolveLaserMode, type LaserMode } from '../utils/laserMode'
 import { resolveAutoRevertToPen } from '../utils/autoRevertToPen'
@@ -119,7 +124,7 @@ const helpSections = computed<HelpSectionData[]>(() => {
     {
       title: t('help.colorSection'),
       rows: [
-        { label: t('help.prevColor'), keys: 'Q', tip: t('help.tips.prevColor') },
+        { label: t('help.prevColor'), keys: 'A', tip: t('help.tips.prevColor') },
         { label: t('help.nextColor'), keys: 'E', tip: t('help.tips.nextColor') },
         { label: t('help.toggleDash'), keys: 'D', tip: t('help.tips.toggleDash') },
         { label: t('help.reverseDash'), keys: `${shift}+D`, tip: t('help.tips.reverseDash') },
@@ -316,6 +321,7 @@ const theme = ref<ThemePreference>('dark')
 const dragMode = ref<DragMode>('off')
 const defaultEntryMode = ref<DefaultEntryMode>('screen')
 const whiteboardBackground = ref<WhiteboardBackground>('white')
+const whiteboardCustomColor = ref(DEFAULT_WHITEBOARD_CUSTOM_COLOR)
 const eraserMode = ref<EraserMode>('stroke')
 const laserMode = ref<LaserMode>('trail')
 const autoRevertToPen = ref(false)
@@ -354,6 +360,7 @@ onMounted(async () => {
   dragMode.value = resolveDragMode(cfg.general)
   defaultEntryMode.value = resolveDefaultEntryMode(cfg.general)
   whiteboardBackground.value = resolveWhiteboardBackground(cfg.general)
+  whiteboardCustomColor.value = resolveWhiteboardCustomColor(cfg.general)
   eraserMode.value = resolveEraserMode(cfg.general)
   laserMode.value = resolveLaserMode(cfg.general)
   autoRevertToPen.value = resolveAutoRevertToPen(cfg.general)
@@ -378,6 +385,7 @@ onMounted(async () => {
     dragMode.value = resolveDragMode(general)
     defaultEntryMode.value = resolveDefaultEntryMode(general)
     whiteboardBackground.value = resolveWhiteboardBackground(general)
+    whiteboardCustomColor.value = resolveWhiteboardCustomColor(general)
     eraserMode.value = resolveEraserMode(general)
     laserMode.value = resolveLaserMode(general)
     autoRevertToPen.value = resolveAutoRevertToPen(general)
@@ -626,6 +634,7 @@ onUnmounted(() => {
         :drag-mode="dragMode"
         :default-entry-mode="defaultEntryMode"
         :whiteboard-background="whiteboardBackground"
+        :whiteboard-custom-color="whiteboardCustomColor"
         :eraser-mode="eraserMode"
         :laser-mode="laserMode"
         :auto-revert-to-pen="autoRevertToPen"
@@ -639,6 +648,7 @@ onUnmounted(() => {
         @update:drag-mode="dragMode = $event"
         @update:default-entry-mode="defaultEntryMode = $event"
         @update:whiteboard-background="whiteboardBackground = $event"
+        @update:whiteboard-custom-color="whiteboardCustomColor = $event"
         @update:eraser-mode="eraserMode = $event"
         @update:laser-mode="laserMode = $event"
         @update:auto-revert-to-pen="autoRevertToPen = $event"

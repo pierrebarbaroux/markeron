@@ -70,6 +70,7 @@ import { isToolbarPinned, resolveToolbarVisibility, type ToolbarVisibility } fro
 import { resolveDefaultEntryMode, shouldClearWhiteboardOnEntry, type DefaultEntryMode } from '../utils/entryMode'
 import {
   resolveWhiteboardBackground,
+  resolveWhiteboardCustomColor,
   whiteboardBackgroundColor,
   type WhiteboardBackground,
 } from '../utils/whiteboardBackground'
@@ -136,7 +137,10 @@ const textBoxPos = ref<{ x: number; y: number } | null>(null)
 const whiteboardMode = ref(false)
 const defaultEntryMode = ref<DefaultEntryMode>('screen')
 const whiteboardBackground = ref<WhiteboardBackground>('white')
-const whiteboardBgColor = computed(() => whiteboardBackgroundColor(whiteboardBackground.value))
+const whiteboardCustomColor = ref('')
+const whiteboardBgColor = computed(() =>
+  whiteboardBackgroundColor(whiteboardBackground.value, whiteboardCustomColor.value),
+)
 
 const toolLabelMap = computed<Record<Tool, string>>(() => ({
   select: t('tools.select'),
@@ -218,7 +222,7 @@ function handleTextBoxContextMenu(e: MouseEvent): boolean {
 const quickColorList = COLOR_PALETTE
 
 function cycleColor(direction: number) {
-  // A selection wins over the session color: Q / E recolors the selected shapes.
+  // A selection wins over the session color: A / E recolors the selected shapes.
   if (cycleSelectedColor(direction < 0 ? -1 : 1)) {
     showColorTip(currentColor.value)
     logActionEvent('color cycled', { reason: 'keyboard', direction, target: 'selection' })
@@ -542,6 +546,7 @@ function applyDefaultEntryFromConfig(general?: AppConfig['general']) {
 
 function applyWhiteboardBackgroundFromConfig(general?: AppConfig['general']) {
   whiteboardBackground.value = resolveWhiteboardBackground(general)
+  whiteboardCustomColor.value = resolveWhiteboardCustomColor(general)
 }
 
 function applyEraserModeFromConfig(general?: AppConfig['general']) {

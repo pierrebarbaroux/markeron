@@ -214,6 +214,33 @@ pub enum WhiteboardBackground {
     White,
     #[serde(rename = "black")]
     Black,
+    /// Uses `GeneralConfig::whiteboard_custom_color`.
+    #[serde(rename = "custom")]
+    Custom,
+}
+
+/// Default custom board color: a hair lighter than pure black.
+pub const DEFAULT_WHITEBOARD_CUSTOM_COLOR: &str = "#121212";
+
+fn default_whiteboard_custom_color() -> String {
+    DEFAULT_WHITEBOARD_CUSTOM_COLOR.to_string()
+}
+
+/// `#RRGGBB` only — the value goes straight into CSS and the PNG export.
+pub fn is_hex_color(value: &str) -> bool {
+    value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+fn de_whiteboard_custom_color<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value
+        .as_str()
+        .filter(|s| is_hex_color(s))
+        .map(str::to_owned)
+        .unwrap_or_else(default_whiteboard_custom_color))
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -321,6 +348,7 @@ lenient_enum_deserializer!(de_default_entry_mode, DefaultEntryMode, {
 lenient_enum_deserializer!(de_whiteboard_background, WhiteboardBackground, {
     "white" => WhiteboardBackground::White,
     "black" => WhiteboardBackground::Black,
+    "custom" => WhiteboardBackground::Custom,
 });
 lenient_enum_deserializer!(de_eraser_mode, EraserMode, {
     "stroke" => EraserMode::Stroke,
@@ -394,6 +422,12 @@ pub struct GeneralConfig {
         deserialize_with = "de_whiteboard_background"
     )]
     pub whiteboard_background: WhiteboardBackground,
+    #[serde(
+        default = "default_whiteboard_custom_color",
+        rename = "whiteboardCustomColor",
+        deserialize_with = "de_whiteboard_custom_color"
+    )]
+    pub whiteboard_custom_color: String,
     #[serde(default, rename = "eraserMode", deserialize_with = "de_eraser_mode")]
     pub eraser_mode: EraserMode,
     #[serde(default, rename = "laserMode", deserialize_with = "de_laser_mode")]
@@ -437,6 +471,7 @@ impl Default for GeneralConfig {
             toolbar_visibility: ToolbarVisibility::Space,
             default_entry_mode: DefaultEntryMode::Screen,
             whiteboard_background: WhiteboardBackground::White,
+            whiteboard_custom_color: default_whiteboard_custom_color(),
             eraser_mode: EraserMode::Stroke,
             laser_mode: LaserMode::Trail,
             pen_cursor_style: PenCursorStyle::Pen,
@@ -488,9 +523,14 @@ impl GeneralConfig {
         }
         if !matches!(
             self.whiteboard_background,
-            WhiteboardBackground::White | WhiteboardBackground::Black
+            WhiteboardBackground::White
+                | WhiteboardBackground::Black
+                | WhiteboardBackground::Custom
         ) {
             self.whiteboard_background = WhiteboardBackground::White;
+        }
+        if !is_hex_color(&self.whiteboard_custom_color) {
+            self.whiteboard_custom_color = default_whiteboard_custom_color();
         }
         if !matches!(self.eraser_mode, EraserMode::Stroke | EraserMode::Object) {
             self.eraser_mode = EraserMode::Stroke;
@@ -1236,6 +1276,37 @@ mod tests {
             config.general.whiteboard_background,
             WhiteboardBackground::Black
         );
+    }
+
+    #[test]
+    fn whiteboard_custom_color_round_trips_and_rejects_garbage() {
+        let config: AppConfig = serde_json::from_value(serde_json::json!({
+            "general": {
+                "whiteboardBackground": "custom",
+                "whiteboardCustomColor": "#1A1B1C"
+            }
+        }))
+        .unwrap();
+        assert_eq!(
+            config.general.whiteboard_background,
+            WhiteboardBackground::Custom
+        );
+        assert_eq!(config.general.whiteboard_custom_color, "#1A1B1C");
+
+        for bad in [
+            serde_json::json!("red"),
+            serde_json::json!("#12345"),
+            serde_json::json!(42),
+        ] {
+            let config: AppConfig = serde_json::from_value(serde_json::json!({
+                "general": { "whiteboardCustomColor": bad }
+            }))
+            .unwrap();
+            assert_eq!(
+                config.general.whiteboard_custom_color,
+                DEFAULT_WHITEBOARD_CUSTOM_COLOR
+            );
+        }
     }
 
     #[test]

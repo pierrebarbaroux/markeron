@@ -305,7 +305,7 @@ export function useDrawing(
   }
 
   /**
-   * Cycle the color of the selected actions (Q / E).
+   * Cycle the color of the selected actions (A / E).
    * Returns false when nothing is selected, so the caller can fall back to the
    * session color used by the next drawing.
    */

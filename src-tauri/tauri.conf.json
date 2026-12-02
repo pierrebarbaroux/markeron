@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "overlay",
+        "create": false,
         "title": "MarkerOn",
         "transparent": true,
         "decorations": false,

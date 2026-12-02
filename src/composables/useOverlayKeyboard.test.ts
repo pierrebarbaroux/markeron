@@ -483,8 +483,8 @@ describe('useOverlayKeyboard', () => {
   })
 
   describe('color cycling', () => {
-    it('Q cycles color backward', () => {
-      handler(key('q'))
+    it('A cycles color backward', () => {
+      handler(key('a'))
       expect(actions.calls.cycleColor[0]).toEqual([-1])
     })
 
@@ -723,8 +723,8 @@ describe('useOverlayKeyboard', () => {
       expect(ctx.showQuickColors.value).toBe(false)
     })
 
-    it('Q/E cycles colors in quick color mode', () => {
-      handler(key('q'))
+    it('A/E cycles colors in quick color mode', () => {
+      handler(key('a'))
       expect(actions.calls.cycleColor[0]).toEqual([-1])
       handler(key('e'))
       expect(actions.calls.cycleColor[1]).toEqual([1])

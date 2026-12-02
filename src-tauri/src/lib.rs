@@ -242,6 +242,23 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            // The overlay is `"create": false` in tauri.conf.json and built here, after the
+            // policy switch. Tauri builds config windows *before* `setup`, while tao still has
+            // the app Regular; on macOS a window created then stays bound to the desktop Space
+            // and can never be shown over another app's fullscreen Space.
+            let overlay_config = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == "overlay")
+                .cloned();
+            if let Some(overlay_config) = overlay_config {
+                if app.get_webview_window("overlay").is_none() {
+                    tauri::WebviewWindowBuilder::from_config(&handle, &overlay_config)?.build()?;
+                }
+            }
+
             let loaded = config::load_config(&handle);
             i18n::init(loaded.general.locale.as_deref());
             {

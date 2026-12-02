@@ -829,6 +829,10 @@ pub fn activate_drawing(app: &AppHandle, state: &AppState) {
         // Drop click-through before `show()` activates the window: Explorer does not treat a
         // WS_EX_TRANSPARENT foreground window as fullscreen and briefly raises the taskbar.
         set_ignore_cursor_events(&window, false);
+        // Before show(): the window must already be allowed on the active Space, or a
+        // shortcut pressed over a fullscreen app shows it on the desktop Space instead.
+        #[cfg(target_os = "macos")]
+        crate::macos::allow_window_over_fullscreen_spaces(&window);
         // Re-fit while visible: sizing the hidden overlay (setup_overlay_size) leaves
         // WebView2 on the previous monitor's client size / DPI until a visible resize.
         // Cross-monitor A→hide→B then looked like B used A's resolution until the next show.
@@ -864,6 +868,107 @@ pub fn activate_drawing(app: &AppHandle, state: &AppState) {
     emit_mode(app, OverlayMode::Drawing);
     sync_preserved_escape(app);
     info!("Drawing mode activated");
+    #[cfg(target_os = "macos")]
+    schedule_stranded_overlay_check(app);
+}
+
+/// One recreation at a time; cleared once the new overlay is re-activated.
+#[cfg(target_os = "macos")]
+static OVERLAY_REBUILDING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// After a drawing activation, recreate the overlay if macOS left it on another Space
+/// (see `macos::is_window_stranded_off_active_space`). Without this the shortcut keeps
+/// toggling the mode while nothing shows, until MarkerOn is restarted.
+#[cfg(target_os = "macos")]
+fn schedule_stranded_overlay_check(app: &AppHandle) {
+    use std::sync::atomic::Ordering;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Let tao's async show/focus land before asking AppKit where the window is.
+        std::thread::sleep(Duration::from_millis(250));
+        let app_main = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let state = app_main.state::<AppState>();
+            if current_mode(&state) != OverlayMode::Drawing {
+                return;
+            }
+            let Some(overlay) = app_main.get_webview_window("overlay") else {
+                return;
+            };
+            if !crate::macos::is_window_stranded_off_active_space(&overlay) {
+                return;
+            }
+            if OVERLAY_REBUILDING.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            warn!("Overlay is stuck on another Space; recreating it");
+            // The toolbar is an AppKit child of the stuck overlay and ends up stuck with it.
+            // Hide it now and destroy it only once the new overlay exists: Tauri quits the
+            // app when its last window is destroyed.
+            if let Some(toolbar) = app_main.get_webview_window("toolbar") {
+                crate::macos::detach_toolbar_ns_window_from_overlay(&toolbar);
+                toolbar.hide().ok();
+            }
+            overlay.destroy().ok();
+            // Build on a later tick: the "overlay" label is freed by the Destroyed event.
+            let app_build = app_main.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(150));
+                let app_inner = app_build.clone();
+                let _ = app_build.run_on_main_thread(move || {
+                    if let Err(e) = rebuild_overlay_window(&app_inner) {
+                        warn!("Failed to recreate the overlay: {}", e);
+                        OVERLAY_REBUILDING.store(false, Ordering::SeqCst);
+                    }
+                });
+            });
+        });
+    });
+}
+
+/// Recreate the overlay from tauri.conf.json, then re-activate drawing once its page has
+/// loaded and registered its event listeners.
+#[cfg(target_os = "macos")]
+fn rebuild_overlay_window(app: &AppHandle) -> tauri::Result<()> {
+    use std::sync::atomic::Ordering;
+    let Some(config) = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "overlay")
+        .cloned()
+    else {
+        OVERLAY_REBUILDING.store(false, Ordering::SeqCst);
+        return Ok(());
+    };
+    tauri::WebviewWindowBuilder::from_config(app, &config)?
+        .on_page_load(|window, payload| {
+            if payload.event() != tauri::webview::PageLoadEvent::Finished {
+                return;
+            }
+            let app = window.app_handle().clone();
+            std::thread::spawn(move || {
+                // onMounted registers listeners asynchronously after the load event.
+                std::thread::sleep(Duration::from_millis(400));
+                let app_main = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    crate::macos::configure_overlay_window(&app_main);
+                    let state = app_main.state::<AppState>();
+                    if current_mode(&state) == OverlayMode::Drawing {
+                        activate_drawing(&app_main, &state);
+                    }
+                    OVERLAY_REBUILDING.store(false, Ordering::SeqCst);
+                });
+            });
+        })
+        .build()?;
+    // Now that a window exists again, drop the stuck toolbar; activation recreates it.
+    if let Some(toolbar) = app.get_webview_window("toolbar") {
+        toolbar.destroy().ok();
+    }
+    Ok(())
 }
 
 /// Whether the OS cursor is over the visible toolbar window (macOS drawing-mode panel hover).

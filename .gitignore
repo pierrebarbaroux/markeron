@@ -70,3 +70,4 @@ NUL
 # next to markeron.exe, otherwise the app dies with "找不到 WebView2Loader.dll".
 src-tauri/WebView2Loader.dll
 src-tauri/tauri.local.conf.json
+/src-tauri/target.noindex
