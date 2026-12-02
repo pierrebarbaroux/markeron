@@ -627,7 +627,12 @@ fn hand_back_covered_app(app: &AppHandle, window: &WebviewWindow) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn hand_back_covered_app(app: &AppHandle, _window: &WebviewWindow) {
+    crate::macos::hand_focus_back_to_previous_app(is_settings_focused(app));
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn hand_back_covered_app(_app: &AppHandle, _window: &WebviewWindow) {}
 
 fn escape_shortcut() -> Option<tauri_plugin_global_shortcut::Shortcut> {
@@ -813,6 +818,9 @@ pub fn deactivate_drawing(app: &AppHandle, state: &AppState) {
 }
 
 pub fn activate_drawing(app: &AppHandle, state: &AppState) {
+    // Before set_focus() below makes MarkerOn frontmost; exit hands focus back to it.
+    #[cfg(target_os = "macos")]
+    crate::macos::remember_frontmost_app();
     begin_activation_guard(state);
     set_mode(state, OverlayMode::Drawing);
 

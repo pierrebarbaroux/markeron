@@ -1,4 +1,5 @@
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 use dispatch2::DispatchQueue;
 use tauri::window::Color;
@@ -36,12 +37,25 @@ type Sel = *const c_void;
 
 extern "C" {
     fn sel_registerName(name: *const std::ffi::c_char) -> Sel;
+    fn objc_getClass(name: *const std::ffi::c_char) -> *mut c_void;
     fn objc_msgSend();
     fn pthread_main_np() -> i32;
 }
 
 unsafe fn msg_send_ptr(receiver: *mut c_void, sel: Sel) -> *mut c_void {
     let f: unsafe extern "C" fn(*mut c_void, Sel) -> *mut c_void =
+        std::mem::transmute(objc_msgSend as *const c_void);
+    f(receiver, sel)
+}
+
+unsafe fn msg_send_ptr_i32(receiver: *mut c_void, sel: Sel, value: i32) -> *mut c_void {
+    let f: unsafe extern "C" fn(*mut c_void, Sel, i32) -> *mut c_void =
+        std::mem::transmute(objc_msgSend as *const c_void);
+    f(receiver, sel, value)
+}
+
+unsafe fn msg_send_i32(receiver: *mut c_void, sel: Sel) -> i32 {
+    let f: unsafe extern "C" fn(*mut c_void, Sel) -> i32 =
         std::mem::transmute(objc_msgSend as *const c_void);
     f(receiver, sel)
 }
@@ -359,6 +373,64 @@ pub fn raise_toolbar_ns_window_above_overlay(
     let overlay_async = overlay.cloned();
     DispatchQueue::main().exec_async(move || {
         order_toolbar_above_overlay_now(&toolbar_async, overlay_async.as_ref());
+    });
+}
+
+/// pid of the app that was frontmost when drawing took focus; 0 = none to hand back.
+static PREVIOUS_FRONTMOST_PID: AtomicI32 = AtomicI32::new(0);
+
+/// Remember who had focus before drawing activates MarkerOn.
+///
+/// Only another app is recorded: when MarkerOn is already frontmost (settings window, or
+/// the overlay being recreated mid-session) the earlier record is kept.
+pub fn remember_frontmost_app() {
+    run_on_appkit_main(|| unsafe {
+        let workspace_class = objc_getClass(c"NSWorkspace".as_ptr());
+        if workspace_class.is_null() {
+            return;
+        }
+        let workspace = msg_send_ptr(
+            workspace_class,
+            sel_registerName(c"sharedWorkspace".as_ptr()),
+        );
+        let front = msg_send_ptr(
+            workspace,
+            sel_registerName(c"frontmostApplication".as_ptr()),
+        );
+        if front.is_null() {
+            return;
+        }
+        let pid = msg_send_i32(front, sel_registerName(c"processIdentifier".as_ptr()));
+        if pid > 0 && pid != std::process::id() as i32 {
+            PREVIOUS_FRONTMOST_PID.store(pid, Ordering::Relaxed);
+        }
+    });
+}
+
+/// Give focus back to the app drawing took it from.
+///
+/// Leaving drawing hides MarkerOn's windows, but MarkerOn stays the active app with no
+/// key window: keystrokes went nowhere until the user clicked. `skip` forgets the record
+/// without activating (the settings window is in use and should keep focus).
+pub fn hand_focus_back_to_previous_app(skip: bool) {
+    let pid = PREVIOUS_FRONTMOST_PID.swap(0, Ordering::Relaxed);
+    if pid == 0 || skip {
+        return;
+    }
+    run_on_appkit_main(move || unsafe {
+        let running_class = objc_getClass(c"NSRunningApplication".as_ptr());
+        if running_class.is_null() {
+            return;
+        }
+        let sel = sel_registerName(c"runningApplicationWithProcessIdentifier:".as_ptr());
+        let app = msg_send_ptr_i32(running_class, sel, pid);
+        if app.is_null() {
+            return; // quit meanwhile
+        }
+        // Allowed under cooperative activation: MarkerOn is the active app yielding focus.
+        let f: unsafe extern "C" fn(*mut c_void, Sel, usize) -> i8 =
+            std::mem::transmute(objc_msgSend as *const c_void);
+        f(app, sel_registerName(c"activateWithOptions:".as_ptr()), 0);
     });
 }
 
